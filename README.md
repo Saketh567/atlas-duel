@@ -2,7 +2,7 @@
 
 The place-name chain game **Atlas**, played as a journey across a globe. Name a country, state or city that starts with the last letter of the one before. Every answer draws your route around the world.
 
-**Play now:** https://saketh567.github.io/atlas-duel/ (live once this repository is published with Pages)
+**Play now:** https://saketh567.github.io/atlas-duel/
 
 ![A game in progress](docs/screenshot.png)
 
