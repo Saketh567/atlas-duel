@@ -24,5 +24,8 @@
     "typescript": "~7.0.2",
     "vite": "^8.3.5",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
   }
 }

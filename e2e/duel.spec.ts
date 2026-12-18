@@ -174,3 +174,80 @@ for (const [device, [width, height]] of Object.entries(SCREENS)) {
     await expect(page.getByRole('button', { name: 'Pass' })).toBeInViewport({ ratio: 1 })
   })
 }
+
+const look = async (page: Page, text: string) => {
+  const box = page.getByRole('combobox', { name: 'Look up a place' })
+  await box.fill(text)
+  return box
+}
+const options = (page: Page) => page.getByRole('option')
+const card = (page: Page) => page.getByRole('complementary', { name: 'Place' })
+
+test('look up: the first letter answers, accents and other names work, keys pick, and the card opens', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await open(page)
+  await page.getByRole('tab', { name: 'Look up' }).click()
+  const box = page.getByRole('combobox', { name: 'Look up a place' })
+  await expect(box).toBeFocused()
+
+  await look(page, 'a')
+  await expect(options(page).first()).toBeVisible()
+  expect(await options(page).count()).toBeGreaterThan(5)
+
+  await look(page, 'holland')
+  await expect(options(page).first()).toContainText('Netherlands') // the country, ahead of the many towns called Holland
+  await expect(options(page).first()).toContainText('also called Holland')
+
+  await look(page, 'ZURICH')
+  await expect(options(page).first()).toContainText(/Z[üu]rich/)
+  await look(page, 'São Pau')
+  await expect(options(page).first()).toContainText(/S[ãa]o Paulo/)
+
+  // the start of any word counts, and the most populous place comes first
+  await look(page, 'new y')
+  await expect(options(page).first()).toContainText('New York')
+
+  // arrow keys move, Enter picks, and the picked place gets its card
+  await look(page, 'usa')
+  await expect(options(page).first()).toContainText('United States')
+  await look(page, 'in')
+  await expect(options(page).nth(1)).toBeVisible()
+  const second = (await options(page).nth(1).locator('b').textContent())!
+  await box.press('ArrowDown')
+  await expect(options(page).nth(1)).toHaveAttribute('aria-selected', 'true')
+  await box.press('Enter')
+  await expect(card(page).getByRole('heading', { name: second })).toBeVisible()
+  await expect(card(page)).toContainText('Somewhere is known for')
+
+  await box.press('ArrowUp')
+  await expect(options(page).first()).toHaveAttribute('aria-selected', 'true')
+  await box.press('Enter')
+  await expect(card(page).getByRole('heading')).not.toHaveText(second)
+
+  await look(page, 'qqqq')
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing matches' })).toBeVisible()
+  await box.press('Escape')
+  await expect(box).toHaveValue('')
+  expect(errors).toEqual([])
+})
+
+test('look up beside a game: the game waits, and carries on after', async ({ page }) => {
+  await open(page)
+  await begin(page, 'Play')
+  await say(page, 'Accra')
+  await expect(chain(page)).toHaveCount(3)
+  await page.getByRole('tab', { name: 'Look up' }).click()
+  await look(page, 'paris')
+  await page.getByRole('combobox', { name: 'Look up a place' }).press('Enter')
+  await expect(card(page).getByRole('heading', { name: 'Paris' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Play' }).click()
+  await expect(chain(page)).toHaveCount(3)
+  await ready(page)
+  await say(page, await page.evaluate(async () => {
+    const l = document.querySelector('[data-testid=letter]')!.textContent!.toLowerCase()
+    const j = await (await fetch(`./places/${l}.json`)).json()
+    return j.rows.find((r: unknown[]) => r[1] === 2 && !r[7])[0]
+  }))
+  await expect(chain(page)).toHaveCount(4)
+})

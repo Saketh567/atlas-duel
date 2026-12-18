@@ -4,12 +4,12 @@ import { computerPick, distance, judge, key, matching, nearly, rand, routeKm, ty
 import { createGlobe, PLAYERS } from './globe.ts'
 import { decode, encode, type Challenge } from './link.ts'
 import { AWARDS, CONTINENTS, dailySeed, earned, load, save, squares, today, type Countries, type Saved } from './progress.ts'
-import { PlaceCard } from './PlaceCard.tsx'
-import { answer, blanks, computerTurn, finish, LIVES, miss, need, OPENINGS, SECONDS, start, step as stepOf, used, type Game, type Mode } from './session.ts'
+import { Lookup } from './Lookup.tsx'
+import { PlaceCard, people } from './PlaceCard.tsx'
+import { answer, blanks, computerTurn, finish, LIVES, miss, need, opening, SECONDS, start, step as stepOf, used, type Game, type Mode } from './session.ts'
 import { setMuted, sounds } from './sound.ts'
 
 const HINTS = ['Hint: continent', 'Hint: country', 'Hint: first letters']
-const people = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 const number = (n: number) => n.toLocaleString('en')
 
 const linkFromAddress = () => decode(new URLSearchParams(location.hash.slice(1)).get('c') ?? '')
@@ -17,12 +17,12 @@ const linkFromAddress = () => decode(new URLSearchParams(location.hash.slice(1))
 const freshSeed = () => Number(new URLSearchParams(location.search).get('seed') ?? Math.floor(Math.random() * 1e9))
 
 async function openingPlace(seed: number): Promise<Place> {
-  const name = OPENINGS[seed % OPENINGS.length]
+  const name = opening(seed)
   const letter = await letterFile(key(name)[0])
   return letter.byKey.get(key(name))!.find((p) => p.kind === 0)!
 }
 
-/** The sender's answers as places, for the ghost. */
+/** A link holds only names and ids; the places themselves come from the data. */
 async function ghostOf(c: Challenge): Promise<Place[]> {
   const places = await Promise.all(c.m.map(async ([name, id]) => {
     const k = key(name)
@@ -50,6 +50,12 @@ export function App() {
   const [copied, setCopied] = useState('')
   const [fresh, setFresh] = useState<string[]>([])
   const [mapFailed, setMapFailed] = useState(false)
+  const [tab, setTab] = useState<'play' | 'look'>('play')
+  const [looked, setLooked] = useState<Place | null>(null)
+  const [query, setQuery] = useState('')
+  // the globe's click handler is made once, so it reads the current tab from here
+  const watching = useRef(tab)
+  watching.current = tab
   const box = useRef<HTMLDivElement>(null)
   const globe = useRef<ReturnType<typeof createGlobe> | null>(null)
   const deadline = useRef(0)
@@ -63,12 +69,13 @@ export function App() {
   const theirs = !!game && computerTurn(game)
   const names = game?.mode === 'two' ? ['Player 1', 'Player 2'] : ['You', 'Computer']
   const step = game ? stepOf(game) : 0
+  const yours = game?.chain.filter((m) => m.by === 0) ?? []
 
   useEffect(() => {
-    globe.current = createGlobe(box.current!, () => setMapFailed(true), setPin)
+    globe.current = createGlobe(box.current!, () => setMapFailed(true), (i) => watching.current === 'play' && setPin(i))
     countryFile().then(setCountries, () => {})
     setMuted(saved.mute)
-    const changed = () => { const c = linkFromAddress(); if (c) { run.current++; setGame(null); setChallenge(c) } }
+    const changed = () => { const c = linkFromAddress(); if (c) { run.current++; setGame(null); setTab('play'); setChallenge(c) } }
     addEventListener('hashchange', changed)
     return () => { removeEventListener('hashchange', changed); globe.current?.remove() }
   }, [])
@@ -84,16 +91,20 @@ export function App() {
   }, [wanted])
 
   useEffect(() => {
-    globe.current?.show(game?.chain ?? [])
-    globe.current?.idle(!game || theirs)
-  }, [game?.chain.length, game?.seed, !game, theirs])
+    if (tab === 'play') globe.current?.show(game?.chain ?? [])
+    globe.current?.idle(tab === 'play' && (!game || theirs))
+  }, [game?.chain.length, game?.seed, !game, theirs, tab])
+
+  // a place picked in the look-up tab: the globe goes there (the card is drawn below)
+  useEffect(() => {
+    if (tab === 'look' && looked) globe.current?.focus({ ...looked, by: -1, seconds: 0 })
+  }, [tab, looked])
 
   // the friend's route is revealed one answer ahead of yours, and all of it at the end
-  const mineCount = game?.chain.filter((m) => m.by === 0).length ?? 0
   useEffect(() => {
-    const shown = game?.over ? ghost : ghost.slice(0, mineCount + 1)
+    const shown = game?.over ? ghost : ghost.slice(0, yours.length + 1)
     globe.current?.ghost(game && shown.length ? [game.chain[0], ...shown].map((p) => [p.lon, p.lat]) : [])
-  }, [ghost, mineCount, !game, game?.over])
+  }, [ghost, yours.length, !game, game?.over])
 
   // the clock: stopped while the places for the letter are still loading
   useEffect(() => {
@@ -103,8 +114,13 @@ export function App() {
     if (!game || game.over || theirs || !ready || game.mode === 'learn') return
     deadline.current = Date.now() + SECONDS * 1000
     let last = SECONDS
+    let tick = Date.now()
     const id = setInterval(() => {
-      const s = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))
+      // looking a place up stops the clock
+      const now = Date.now()
+      if (watching.current !== 'play') { deadline.current += now - tick; tick = now; return }
+      tick = now
+      const s = Math.max(0, Math.ceil((deadline.current - now) / 1000))
       if (s !== last && s > 0 && s <= 10) sounds.tick()
       last = s
       setLeft(s)
@@ -117,7 +133,7 @@ export function App() {
   }, [game?.chain.length, game?.lives[0], game?.lives[1], game?.over, game?.seed, theirs, ready])
 
   useEffect(() => {
-    if (!game || !theirs || !ready) return
+    if (!game || !theirs || !ready || tab !== 'play') return
     const mine = run.current
     const id = setTimeout(async () => {
       const { sizes } = await meta()
@@ -130,7 +146,7 @@ export function App() {
     // long enough to see the card of your own place before the computer moves on
     }, 3500)
     return () => clearTimeout(id)
-  }, [game, theirs, ready])
+  }, [game, theirs, ready, tab])
 
   // every new stop the globe flies to gets its card; at the end the result takes over
   useEffect(() => { setPin(game && !game.over ? game.chain.length - 1 : -1) }, [game?.chain.length, game?.seed, !game, game?.over])
@@ -151,8 +167,7 @@ export function App() {
       // only the first try of the day counts
       daily: game.mode === 'daily' && saved.daily?.day !== day ? { day, score: game.score[0], squares: squares(game) } : saved.daily,
     }
-    setSaved(next)
-    save(next)
+    keep(next)
     globe.current?.replay()
   }, [game?.over])
 
@@ -169,7 +184,7 @@ export function App() {
     const fit = () => {
       ui.current!.style.setProperty('--seen', `${view.height}px`)
       ui.current!.style.setProperty('--top', `${view.offsetTop}px`)
-      ui.current!.classList.toggle('typing', view.height < window.innerHeight * 0.75)
+      ui.current!.classList.toggle('typing', view.scale <= 1.01 && view.height < window.innerHeight * 0.75)
       globe.current?.refit()
     }
     fit()
@@ -178,6 +193,10 @@ export function App() {
     return () => { view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit) }
   }, [])
 
+  const keep = (next: Saved) => {
+    setSaved(next)
+    save(next)
+  }
   const lose = (why: string) => {
     sounds.refuse()
     setNote(why)
@@ -204,6 +223,7 @@ export function App() {
     }
   }
   const home = () => {
+    setTab('play')
     run.current++
     setGame(null)
     setChallenge(undefined)
@@ -249,40 +269,44 @@ export function App() {
 
   const share = () => {
     if (!game) return
-    const c: Challenge = { d: '', l: game.level, s: game.seed, n: name.trim() || 'A friend', t: game.score[0], m: game.chain.filter((m) => m.by === 0).map((m) => [m.name, m.id]) }
+    const c: Challenge = { d: '', l: game.level, s: game.seed, n: name.trim() || 'A friend', t: game.score[0], m: yours.map((m) => [m.name, m.id]) }
     void meta().then((info) => copy('Challenge link copied', `${location.origin}${location.pathname}#c=${encode({ ...c, d: info.version })}`, true))
   }
   const copy = (done: string, text: string, isLink = false) => {
     if (isLink) setLink(text)
-    navigator.clipboard?.writeText(text).then(() => setCopied(done), () => setCopied('Copy it from the box below'))
-    if (!navigator.clipboard) setCopied('Copy it from the box below')
+    const failed = () => setCopied('Copy it from the box below')
+    navigator.clipboard ? navigator.clipboard.writeText(text).then(() => setCopied(done), failed) : failed()
   }
   const mute = () => {
     const next = { ...saved, mute: !saved.mute }
     setMuted(next.mute)
-    setSaved(next)
-    save(next)
+    keep(next)
   }
 
   const km = game ? routeKm(game.chain) : 0
   const last = game?.chain.at(-1)
-  const shown = game?.chain[pin]
-  const mine = game?.chain.filter((m) => m.by === 0) ?? []
-  const rarest = mine.filter((m) => m.pop > 0 && m.pop < 1_000_000).sort((a, b) => a.pop - b.pop)[0]
-  const longest = mine.reduce((max, m) => Math.max(max, distance(game!.chain[game!.chain.indexOf(m) - 1], m)), 0)
+  const shown = tab === 'play' ? game?.chain[pin] : looked ?? undefined
+  const rarest = yours.filter((m) => m.pop > 0 && m.pop < 1_000_000).sort((a, b) => a.pop - b.pop)[0]
+  const longest = yours.reduce((max, m) => Math.max(max, distance(game!.chain[game!.chain.indexOf(m) - 1], m)), 0)
   const daily = saved.daily?.day === today() ? saved.daily : undefined
 
   return (
     <main>
       <div ref={box} class="globe" />
       <div ref={ui} class="ui">
-      <section class={`panel${game ? '' : ' home'}`} aria-label="Game">
+      <section class={`panel${game && tab === 'play' ? '' : ' home'}`} aria-label="Game">
         <header>
           <h1><button type="button" class="title" onClick={home}>Atlas duel</button></h1>
           <button type="button" class="mute" aria-pressed={saved.mute} aria-label={saved.mute ? 'Turn sound on' : 'Turn sound off'} onClick={mute}>{saved.mute ? '🔇' : '🔊'}</button>
         </header>
+        <div class="tabs" role="tablist" aria-label="Mode">
+          <button type="button" role="tab" aria-selected={tab === 'play'} onClick={() => setTab('play')}>Play</button>
+          <button type="button" role="tab" aria-selected={tab === 'look'} onClick={() => setTab('look')}>Look up</button>
+        </div>
 
-        {!game && (
+        {tab === 'look' && <Lookup query={query} setQuery={setQuery} picked={looked?.id} onPick={(p) => setLooked({ ...p })} />}
+
+        {tab === 'play' && !game && (
           <div class="start">
             {challenge ? (
               <>
@@ -315,14 +339,14 @@ export function App() {
           </div>
         )}
 
-        {game && (
+        {tab === 'play' && game && (
           <>
             <div class="scores">
-              {[0, 1].map((p) => (
-                <div key={p} class={game.turn === p && !game.over ? 'side now' : 'side'} style={{ '--c': PLAYERS[p as 0 | 1] }}>
+              {([0, 1] as const).map((p) => (
+                <div key={p} class={game.turn === p && !game.over ? 'side now' : 'side'} style={{ '--c': PLAYERS[p] }}>
                   <span>{names[p]}</span>
-                  <b data-testid={`score-${p}`}>{p === 0 || game.mode === 'two' ? number(game.score[p as 0 | 1]) : ''}</b>
-                  <span class="lives" aria-label={`${game.lives[p as 0 | 1]} lives`}>{'●'.repeat(game.lives[p as 0 | 1])}{'○'.repeat(LIVES - game.lives[p as 0 | 1])}</span>
+                  <b data-testid={`score-${p}`}>{p === 0 || game.mode === 'two' ? number(game.score[p]) : ''}</b>
+                  <span class="lives" aria-label={`${game.lives[p]} lives`}>{'●'.repeat(game.lives[p])}{'○'.repeat(LIVES - game.lives[p])}</span>
                 </div>
               ))}
             </div>
@@ -362,7 +386,7 @@ export function App() {
                 {longest > 0 && <p class="small">Longest jump {number(Math.round(longest))} km{rarest ? ` · Rarest ${rarest.name} (${people.format(rarest.pop)})` : ''}</p>}
                 {game.mode === 'daily' && <p class="squares">{squares(game)}</p>}
                 {fresh.map((id) => <p key={id} class="award">New award: {AWARDS.find((a) => a.id === id)!.name}</p>)}
-                {(game.mode === 'duel' || game.mode === 'daily') && mine.length > 0 && (
+                {(game.mode === 'duel' || game.mode === 'daily') && yours.length > 0 && (
                   <>
                     <input class="name" value={name} maxLength={24} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Your name (optional)" aria-label="Your name" />
                     <button type="button" class="big" onClick={share}>Challenge a friend</button>
@@ -394,9 +418,9 @@ export function App() {
         )}
       </section>
 
-      {last?.points && !game!.over && <div key={game!.chain.length} class="float" aria-hidden="true">+{last.points.total}{last.points.rare ? ' rare!' : ''}</div>}
+      {tab === 'play' && last?.points && !game!.over && <div key={game!.chain.length} class="float" aria-hidden="true">+{last.points.total}{last.points.rare ? ' rare!' : ''}</div>}
 
-      {shown && <PlaceCard place={shown} from={pin > 0 ? `${number(Math.round(distance(game!.chain[pin - 1], shown)))} km from ${game!.chain[pin - 1].name}` : ''} onClose={() => setPin(-1)} />}
+      {shown && <PlaceCard place={shown} from={tab === 'play' && pin > 0 ? `${number(Math.round(distance(game!.chain[pin - 1], shown)))} km from ${game!.chain[pin - 1].name}` : ''} onClose={() => (tab === 'play' ? setPin(-1) : setLooked(null))} />}
       </div>
     </main>
   )

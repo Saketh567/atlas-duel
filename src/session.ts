@@ -11,6 +11,9 @@ export const SECONDS = 30
 /** Places a game can open on: well known, with endings that are easy to follow. */
 export const OPENINGS = ['India', 'Brazil', 'Japan', 'Egypt', 'Canada', 'Kenya', 'Peru', 'Spain', 'Nepal', 'Chile', 'Italy', 'Ghana', 'Poland', 'Iran', 'Cuba', 'Mongolia']
 
+/** The opening place for a seed. Any number maps to one, since seeds also arrive in links and addresses. */
+export const opening = (seed: number) => OPENINGS[Math.abs(seed | 0) % OPENINGS.length]
+
 export const start = (mode: Mode, level: Level, seed: number, opening: Place): Game => ({
   mode, level, seed, chain: [{ ...opening, by: -1, seconds: 0 }], turn: 0, lives: [LIVES, LIVES], score: [0, 0], winner: -1, over: false,
 })

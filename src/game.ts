@@ -1,5 +1,5 @@
 /** The rules of Atlas. Pure functions, also used by scripts/places.mjs. */
-export type Kind = 0 | 1 | 2 // country, state, city
+type Kind = 0 | 1 | 2 // country, state, city
 /** spelling, kind, lon, lat, population, region index, GeoNames id, main name when the spelling is another one */
 export type Row = [string, Kind, number, number, number, number, number, string?]
 export type Place = { id: number; name: string; key: string; main?: string; kind: Kind; lon: number; lat: number; pop: number; cc: string; where: string }
@@ -24,9 +24,9 @@ export function readLetter(data: { regions: string[]; rows: Row[] }): Letter {
   return { list, byKey }
 }
 
-export type Refusal = 'letter' | 'unknown' | 'used'
+type Refusal = 'letter' | 'unknown' | 'used'
 /** What has been said: each place's id and the name it was said by. Neither may come up again. */
-export type Used = ReadonlySet<number | string>
+type Used = ReadonlySet<number | string>
 
 /** Is `typed` a good answer? `need` is '' on the first turn. A shared name means the biggest place with that name. */
 export function judge(letter: Letter | undefined, typed: string, need: string, used: Used): Place | Refusal {
@@ -39,7 +39,7 @@ export function judge(letter: Letter | undefined, typed: string, need: string, u
 }
 
 /** Within one typing slip: a letter added, dropped, changed, or two swapped. */
-export function oneSlip(a: string, b: string): boolean {
+function oneSlip(a: string, b: string): boolean {
   if (a === b || Math.abs(a.length - b.length) > 1) return false
   let i = 0
   while (i < a.length && a[i] === b[i]) i++
@@ -102,7 +102,7 @@ export function computerPick(letter: Letter, used: Used, level: Level, choices: 
 export const stumbles = (level: Level, moves: number, random: number) => moves >= 4 && random < (level === 'easy' ? 0.12 : 0.04)
 
 export type Points = { base: number; rare: number; fast: number; far: number; hint: number; total: number }
-export const HINT_COST = [0, 25, 50, 75]
+const HINT_COST = [0, 25, 50, 75]
 
 /** Smaller places, quicker answers and longer jumps are worth more. `hints` is how many were opened. */
 export function points(pop: number, secondsLeft: number, km: number, hints: number): Points {

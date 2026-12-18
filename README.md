@@ -10,6 +10,7 @@ The place-name chain game **Atlas**, played as a journey across a globe. Name a 
 - **Challenge a friend** with a link: same opening, same computer, your route shown as a ghost. No server
 - **Daily duel:** the same game for everyone each day
 - Points for rare places, quick answers and long jumps; three lives; hints that cost points
+- **Look up** tab: type a letter or a few words and get the best matching places at once, then pick one (arrow keys and Enter work) to fly the globe there and open its card. Accents and capitals are ignored, any word of a name can start the match ("york" finds New York), and other names work ("USA", "Holland", "Bombay")
 - A card for every place the globe flies to: a photo, what it is known for and a random fact, from Wikipedia and Wikivoyage
 - A passport of the countries you have reached, and seven awards
 - 252 countries, 3,871 states and 188,410 cities, with old and other names for big places ("Bombay" counts)

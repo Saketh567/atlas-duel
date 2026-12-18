@@ -11,6 +11,16 @@ type Source = { wiki: string[]; voyage: string[]; description?: string; article:
 /** Flags, maps and badges are what articles often lead with: not a photo of the place. */
 export const isPhoto = (file: string) => /\.jpe?g$/i.test(file) && !/flag|map|locator|location|coat|emblem|seal|logo|orthographic|montage_of_flags/i.test(file)
 
+/** Photos load only from Wikimedia's own image hosts, whatever a reply says: the address ends up in an <img>. */
+export function imageUrl(src: string): string | undefined {
+  try {
+    const url = new URL(src, 'https://en.wikipedia.org')
+    return url.protocol === 'https:' && /^(upload|thumb)\.wikimedia\.org$/.test(url.hostname) ? url.href : undefined
+  } catch {
+    return
+  }
+}
+
 /** Whole sentences of a readable length, without the bracketed pronunciations and dates. */
 export function sentences(text: string): string[] {
   let clean = text
@@ -88,13 +98,14 @@ async function source(place: Place): Promise<Source | undefined> {
 
   let photo: About['photo']
   for (const [host, p] of [['en.wikivoyage.org', voyage], ['en.wikipedia.org', wiki]] as const) {
-    if (!photo && p?.pageimage && p.thumbnail && isPhoto(p.pageimage)) photo = { src: p.thumbnail.source, page: address(host, `File:${p.pageimage}`) }
+    const src = p?.pageimage && isPhoto(p.pageimage) ? imageUrl(p.thumbnail?.source ?? '') : undefined
+    if (!photo && src) photo = { src, page: address(host, `File:${p!.pageimage}`) }
   }
   if (!photo) {
     // the article leads with a flag or a map: take the first real photo further down
     const media = await json(`https://en.wikipedia.org/api/rest_v1/page/media-list/${encodeURIComponent(title.replace(/ /g, '_'))}`).catch(() => undefined)
-    const next = media?.items?.find((m: { type: string; title: string; srcset?: { src: string }[] }) => m.type === 'image' && isPhoto(m.title) && m.srcset?.length)
-    if (next) photo = { src: new URL(next.srcset[0].src, 'https://en.wikipedia.org').href, page: address('en.wikipedia.org', next.title) }
+    const next = media?.items?.find((m: { type: string; title: string; srcset?: { src: string }[] }) => m.type === 'image' && isPhoto(m.title) && imageUrl(m.srcset?.[0]?.src ?? ''))
+    if (next) photo = { src: imageUrl(next.srcset[0].src)!, page: address('en.wikipedia.org', next.title) }
   }
   return {
     wiki: sentences(wiki.extract ?? ''),

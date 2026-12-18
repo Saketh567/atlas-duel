@@ -8,7 +8,7 @@ import type { Move } from './session.ts'
 
 setWorkerUrl(workerUrl)
 
-/** the game's opening, you (or player 1), the rival (or player 2) */
+/** Route colours. -1 is the opening place, which belongs to nobody. */
 export const PLAYERS = { '-1': '#6b6456', 0: '#1f4e8c', 1: '#b4532a' } as const
 type LonLat = [number, number]
 
@@ -18,7 +18,7 @@ const line = (path: LonLat[], properties: Record<string, unknown> = {}) => ({ ty
 const byPlayer = ['match', ['get', 'by'], 0, PLAYERS[0], 1, PLAYERS[1], PLAYERS['-1']] as never
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Turns the plain light map into a paper atlas: warm land, soft sea, no roads, quiet names. */
+/** The stock light style is too busy behind a route, so roads and shops go and the rest is softened. */
 function paper(map: MapGL) {
   for (const layer of map.getStyle().layers) {
     if (/road|highway|bridge|tunnel|rail|building|aeroway|poi|path|ferry/.test(layer.id)) map.setLayoutProperty(layer.id, 'visibility', 'none')
@@ -38,7 +38,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     map = new MapGL({ container, style: 'https://tiles.openfreemap.org/styles/positron', center: [40, 20], zoom: 1.6, attributionControl: false, canvasContextAttributes: { preserveDrawingBuffer: true } })
   } catch {
     onFail() // no WebGL: the game still works as a list
-    return { refit() {}, show() {}, ghost() {}, glow() {}, idle() {}, replay() {}, async picture() {}, remove() {} }
+    return { refit() {}, focus() {}, show() {}, ghost() {}, glow() {}, idle() {}, replay() {}, async picture() {}, remove() {} }
   }
   map.addControl(new AttributionControl({ compact: true, customAttribution: '<a href="https://www.geonames.org/">GeoNames</a> CC BY 4.0' }), 'bottom-right')
   let stops: Move[] = []
@@ -49,9 +49,9 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
   let spin = 0
   let spinning = false
   let flight = 0
+  let base = 2.3
   let ready = false
   const set = (id: string, features: FeatureCollection['features']) => void (map.getSource(id) as GeoJSONSource).setData(collection(features))
-  const narrow = () => container.clientWidth < 700
   /** The part of the screen the panel and the card leave free, measured, so every screen size works. */
   const padding = () => {
     const width = container.clientWidth
@@ -76,7 +76,17 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     return base + Math.max(-1.1, Math.min(1, Math.log2(Math.max(side, 1) / 640)))
   }
 
-  /** Draws the first `shown` legs, the last of them only `grow` of the way, with a rider at its tip. */
+  /** Flies to a stop a moment later, so the card for it is on screen and can be measured. `base` is how close. */
+  const fly = (at: Move, closeness: number) => {
+    base = closeness
+    clearTimeout(flight)
+    flight = window.setTimeout(() => {
+      const free = padding()
+      map.flyTo({ center: [at.lon, at.lat], zoom: zoomFor(base, free), padding: free, duration: still() ? 0 : 1200 })
+    }, 60)
+  }
+
+  /** A `grow` under 1 draws the last leg part of the way, so a new move seems to travel. */
   const draw = (shown = legs.length, grow = 1) => {
     if (!ready) return
     let tip: LonLat | undefined
@@ -119,7 +129,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     flight = window.setTimeout(() => {
       const free = padding()
       const last = stops.at(-1)
-      map.easeTo({ ...(last && { center: [last.lon, last.lat] }), zoom: zoomFor(last ? 2.3 : 1.6, free), padding: free, duration: 0 })
+      map.easeTo({ ...(last && { center: [last.lon, last.lat] }), zoom: zoomFor(last ? base : 1.6, free), padding: free, duration: 0 })
     }, 60)
   }
   // turning the device or resizing the window
@@ -140,7 +150,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     map.on('mouseenter', 'dots', () => (map.getCanvas().style.cursor = 'pointer'))
     map.on('mouseleave', 'dots', () => (map.getCanvas().style.cursor = ''))
     // on small screens the credits start folded behind their (i) button, so they do not cover the map
-    if (narrow() || container.clientHeight <= 500) container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+    if (container.clientWidth < 700 || container.clientHeight <= 500) container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
     ready = true
     refit()
     draw()
@@ -150,7 +160,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
   for (const event of ['mousedown', 'touchstart', 'wheel'] as const) map.on(event, stopSpin)
   return {
     refit,
-    /** Shows the route; a newly added stop is drawn in and flown to. */
+    /** Only a newly added stop is flown to; any other change redraws in place, so a re-render never re-flies. */
     show(next: Move[]) {
       cancelAnimationFrame(frame)
       const added = next.length === stops.length + 1 && next.length > 1
@@ -161,14 +171,18 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
       if (!last) return draw(), refit()
       if (!added && !fresh) return draw()
       stopSpin()
-      // a moment later, so the card for this stop is on screen and can be measured
-      clearTimeout(flight)
-      flight = window.setTimeout(() => {
-        const free = padding()
-        map.flyTo({ center: [last.lon, last.lat], zoom: zoomFor(2.3, free), padding: free, duration: still() ? 0 : 1200 })
-      }, 60)
+      fly(last, 2.3)
       if (added) animate(1000, (t) => draw(legs.length, t))
       else draw()
+    },
+    /** Shows one place on its own, from the look-up tab: a country from afar, a city close. */
+    focus(at: Move) {
+      cancelAnimationFrame(frame)
+      stopSpin()
+      stops = [at]
+      legs = []
+      draw()
+      fly(at, [2.3, 3.2, 4.2][at.kind])
     },
     ghost(path: LonLat[]) { friend = path; drawExtras() },
     glow(at: LonLat | null) {
@@ -176,7 +190,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
       drawExtras()
       if (at) map.easeTo({ center: at, duration: still() ? 0 : 800 })
     },
-    /** The slow turn behind the start screen and while the computer thinks. */
+    /** Spins where nothing needs attention: the start screen and the computer's turn. */
     idle(on: boolean) {
       if (on === spinning) return
       if (!on) return stopSpin()
@@ -184,7 +198,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
       spinning = true
       spin = requestAnimationFrame(turn)
     },
-    /** The whole route again, leg by leg. */
+    /** The result screen replays the route so the game ends as a story, not a score. */
     replay() {
       if (!ready || !legs.length) return
       stopSpin()
@@ -200,7 +214,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
         draw(leg + 1, t === 1 ? 1 : at - leg)
       })
     },
-    /** Downloads the whole route on a flat map with a caption. */
+    /** Flat map, not the globe: a saved picture has to show the whole route at once. */
     async picture(caption: string) {
       if (!ready || stops.length < 2) return
       stopSpin()

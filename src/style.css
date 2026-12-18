@@ -19,6 +19,23 @@ button:hover:not(:disabled) { background: #2b26201f; }
 button:disabled { opacity: 0.4; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #2b262010; }
+.tabs button, .tabs button:hover:not(:disabled) { flex: 1; padding: 6px 10px; background: none; }
+.tabs button[aria-selected='true'], .tabs button[aria-selected='true']:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+.look { display: flex; flex-direction: column; gap: 8px; }
+.search { position: sticky; top: -1px; z-index: 1; padding: 1px 0 4px; background: var(--paper); }
+.search input { width: 100%; }
+.status { min-height: 1.4em; }
+.examples { flex-wrap: wrap; }
+.examples button { flex: none; }
+.hits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.hits[hidden] { display: none; }
+.hits li { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding: 7px 10px; border-radius: 0 10px 10px 0; border-left: 3px solid transparent; cursor: pointer; scroll-margin-block: 44px 4px; }
+.hits li[aria-selected='true'] { background: #2b26201a; border-left-color: var(--blue); }
+.hits li.picked b::after { content: ' ✓'; color: var(--blue); }
+.hits b { font: 600 16px Georgia, serif; }
+.hits em { font-style: normal; color: var(--soft); font-size: 12.5px; align-self: center; }
+.hits span { grid-column: 1 / -1; color: var(--soft); font-size: 12.5px; }
 .title, .title:hover:not(:disabled) { padding: 0; background: none; font: inherit; }
 .mute, .mute[aria-pressed='true'] { background: none; color: inherit; padding: 6px; }
 .row button { flex: 1; }
@@ -146,6 +163,6 @@ input { flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 
 @media (min-width: 1800px) and (min-height: 950px) { .panel, .card { zoom: 1.25; } }
 /* the on-screen keyboard is up: keep only what is needed to answer */
 .ui.typing .panel { max-height: calc(100% - 16px); }
-.ui.typing header, .ui.typing .chain, .ui.typing .count { display: none; }
+.ui.typing header, .ui.typing .tabs, .ui.typing .chain, .ui.typing .count { display: none; }
 .ui.typing .card:not(.more) { display: none; }
 @media (prefers-reduced-motion: reduce) { .ring.hurry, .float, .card { animation: none; } .float { display: none; } }

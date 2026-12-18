@@ -2,8 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { about, type About } from './facts.ts'
 import type { Place } from './game.ts'
 
-const KIND = ['Country', 'State', 'City']
-const people = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+export const KIND = ['Country', 'State', 'City']
+export const people = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 export function PlaceCard({ place, from, onClose }: { place: Place; from?: string; onClose: () => void }) {
   // undefined while loading, null when there is no article, false when it could not be fetched

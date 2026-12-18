@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPhoto, knownFor, oneFact, sameplace, sentences } from '../src/facts.ts'
+import { imageUrl, isPhoto, knownFor, oneFact, sameplace, sentences } from '../src/facts.ts'
 
 const wiki = [
   'Accra is the capital and largest city of Ghana, on the southern coast.',
@@ -11,6 +11,13 @@ describe('place card text', () => {
   it('takes photos, not flags, maps or drawings', () => {
     expect(isPhoto('Delhi_red_fort_1.jpg')).toBe(true)
     for (const file of ['Flag_of_India.svg', 'India_(orthographic_projection).svg', 'Ghana_location_map.jpg', 'Coat_of_arms.jpg']) expect(isPhoto(file)).toBe(false)
+  })
+  it('loads photos only from Wikimedia', () => {
+    expect(imageUrl('https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Red_Fort.jpg/640px-Red_Fort.jpg')).toContain('upload.wikimedia.org')
+    // the address the pageimages API really returns today
+    expect(imageUrl('https://thumb.wikimedia.org/wikipedia/en/thumb/4/41/Flag_of_India.svg/960px-Flag_of_India.svg.png?utm_source=en.wikipedia.org')).toContain('thumb.wikimedia.org')
+    expect(imageUrl('//upload.wikimedia.org/wikipedia/commons/a.jpg')).toBe('https://upload.wikimedia.org/wikipedia/commons/a.jpg')
+    for (const bad of ['https://evil.example/a.jpg', 'http://upload.wikimedia.org/a.jpg', 'javascript:alert(1)', 'data:image/svg+xml,<svg/>', 'https://upload.wikimedia.org.evil.example/a.jpg', 'https://thumb.wikimedia.org.evil.example/a.jpg', 'https://evilthumb.wikimedia.org/a.jpg', '']) expect(imageUrl(bad)).toBeUndefined()
   })
   it('cuts readable sentences and drops pronunciations', () => {
     expect(sentences('Accra ( ə-KRAH (local)) is the capital and largest city of Ghana. Short one.')).toEqual(['Accra is the capital and largest city of Ghana.'])

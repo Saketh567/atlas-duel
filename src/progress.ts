@@ -35,8 +35,18 @@ export function earned(g: Game, countries: Countries): string[] {
 export type Saved = { best: number; stamps: string[]; awards: string[]; daily?: { day: string; score: number; squares: string }; mute: boolean }
 const empty: Saved = { best: 0, stamps: [], awards: [], mute: false }
 
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+/** What is stored can be edited by anyone with the page open, so each field is checked: a bad one would blank the screen. */
 export function load(): Saved {
-  try { return { ...empty, ...JSON.parse(localStorage.getItem('atlas.v2') ?? '{}') } } catch { return empty }
+  try {
+    const s = JSON.parse(localStorage.getItem('atlas.v2') ?? '{}')
+    const d = s.daily
+    const daily = d && typeof d.day === 'string' && Number.isFinite(d.score) && typeof d.squares === 'string' ? { day: d.day, score: d.score, squares: d.squares } : undefined
+    return { best: Number.isFinite(s.best) ? s.best : 0, stamps: strings(s.stamps), awards: strings(s.awards), mute: s.mute === true, daily }
+  } catch {
+    return empty
+  }
 }
 export function save(s: Saved) {
   try { localStorage.setItem('atlas.v2', JSON.stringify(s)) } catch { /* storage blocked: progress lasts this visit */ }
@@ -46,4 +56,5 @@ export const today = (now = new Date()) => now.toISOString().slice(0, 10)
 export const dailySeed = (day: string) => Number(day.replace(/-/g, ''))
 
 /** One square per answer: how good it was. */
-export const squares = (g: Game) => g.chain.filter((m) => m.by === 0).map((m) => ((m.points?.total ?? 0) >= 250 ? '🟪' : (m.points?.total ?? 0) >= 180 ? '🟦' : '🟩')).join('')
+const grade = (total = 0) => (total >= 250 ? '🟪' : total >= 180 ? '🟦' : '🟩')
+export const squares = (g: Game) => g.chain.filter((m) => m.by === 0).map((m) => grade(m.points?.total)).join('')
