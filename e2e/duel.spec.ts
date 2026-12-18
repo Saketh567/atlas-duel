@@ -150,3 +150,27 @@ test('on a phone the answer box and buttons stay on screen', async ({ page }) =>
     expect(box.y + box.height).toBeLessThanOrEqual(700)
   }
 })
+
+const SCREENS = { 'small phone': [360, 640], phone: [390, 844], 'phone sideways': [844, 390], tablet: [768, 1024], 'tablet sideways': [1024, 768], laptop: [1366, 768], monitor: [2560, 1440] }
+for (const [device, [width, height]] of Object.entries(SCREENS)) {
+  test(`fits a ${device}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page)
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(page.getByRole('complementary', { name: 'Place' })).toBeVisible()
+    const box = async (of: string) => (await page.locator(of).boundingBox())!
+    await page.waitForTimeout(600) // the card slides in
+    const panel = await box('.panel')
+    const card = await box('.card')
+    for (const b of [panel, card]) {
+      expect(b.x).toBeGreaterThanOrEqual(0)
+      expect(b.y).toBeGreaterThanOrEqual(0)
+      expect(b.x + b.width).toBeLessThanOrEqual(width + 1)
+      expect(b.y + b.height).toBeLessThanOrEqual(height + 1)
+    }
+    expect(card.x + card.width <= panel.x || panel.x + panel.width <= card.x || card.y + card.height <= panel.y).toBe(true)
+    // the answer box and its button are reachable without scrolling
+    await expect(page.getByRole('textbox', { name: 'Your place' })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('button', { name: 'Pass' })).toBeInViewport({ ratio: 1 })
+  })
+}

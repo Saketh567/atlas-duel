@@ -38,7 +38,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     map = new MapGL({ container, style: 'https://tiles.openfreemap.org/styles/positron', center: [40, 20], zoom: 1.6, attributionControl: false, canvasContextAttributes: { preserveDrawingBuffer: true } })
   } catch {
     onFail() // no WebGL: the game still works as a list
-    return { show() {}, ghost() {}, glow() {}, idle() {}, replay() {}, async picture() {}, remove() {} }
+    return { refit() {}, show() {}, ghost() {}, glow() {}, idle() {}, replay() {}, async picture() {}, remove() {} }
   }
   map.addControl(new AttributionControl({ compact: true, customAttribution: '<a href="https://www.geonames.org/">GeoNames</a> CC BY 4.0' }), 'bottom-right')
   let stops: Move[] = []
@@ -48,10 +48,33 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
   let frame = 0
   let spin = 0
   let spinning = false
+  let flight = 0
   let ready = false
   const set = (id: string, features: FeatureCollection['features']) => void (map.getSource(id) as GeoJSONSource).setData(collection(features))
   const narrow = () => container.clientWidth < 700
-  const padding = () => (narrow() ? { top: 140, left: 0, right: 0, bottom: container.clientHeight * 0.55 } : { top: 0, bottom: 0, left: 372, right: container.clientWidth >= 1000 ? 320 : 0 })
+  /** The part of the screen the panel and the card leave free, measured, so every screen size works. */
+  const padding = () => {
+    const width = container.clientWidth
+    const height = container.clientHeight
+    const free = { top: 0, bottom: 0, left: 0, right: 0 }
+    const panel = document.querySelector('.panel')?.getBoundingClientRect()
+    const card = document.querySelector('.card:not(.more)')?.getBoundingClientRect()
+    // a panel across the middle is a sheet along the bottom; otherwise it is a column on the left
+    const sheet = !!panel && panel.left < width / 2 && panel.right > width / 2
+    if (sheet) free.bottom = Math.min(height * 0.6, height - panel.top)
+    else if (panel) free.left = panel.right
+    if (card?.height) {
+      if (sheet && card.right > width / 2 && card.left < width / 2) free.top = Math.min(height * 0.3, card.bottom)
+      else free.right = width - card.left
+    }
+    container.style.setProperty('--sheet', `${free.bottom}px`)
+    return free
+  }
+  /** Closer on a big free area, further on a small one. */
+  const zoomFor = (base: number, free = padding()) => {
+    const side = Math.min(container.clientWidth - free.left - free.right, container.clientHeight - free.top - free.bottom)
+    return base + Math.max(-1.1, Math.min(1, Math.log2(Math.max(side, 1) / 640)))
+  }
 
   /** Draws the first `shown` legs, the last of them only `grow` of the way, with a rider at its tip. */
   const draw = (shown = legs.length, grow = 1) => {
@@ -89,6 +112,19 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     spin = requestAnimationFrame(turn)
   }
 
+  /** Re-centres on the latest stop after the free area has changed. */
+  const refit = () => {
+    if (!ready) return
+    clearTimeout(flight)
+    flight = window.setTimeout(() => {
+      const free = padding()
+      const last = stops.at(-1)
+      map.easeTo({ ...(last && { center: [last.lon, last.lat] }), zoom: zoomFor(last ? 2.3 : 1.6, free), padding: free, duration: 0 })
+    }, 60)
+  }
+  // turning the device or resizing the window
+  map.on('resize', refit)
+
   map.on('load', () => {
     paper(map)
     map.setProjection({ type: 'globe' })
@@ -103,17 +139,17 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     map.on('click', 'dots', (e) => onPin(Number(e.features![0].properties.n)))
     map.on('mouseenter', 'dots', () => (map.getCanvas().style.cursor = 'pointer'))
     map.on('mouseleave', 'dots', () => (map.getCanvas().style.cursor = ''))
-    // on a phone the credits start folded behind their (i) button, so they do not cover the map
-    if (narrow()) container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+    // on small screens the credits start folded behind their (i) button, so they do not cover the map
+    if (narrow() || container.clientHeight <= 500) container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
     ready = true
-    map.setPadding(padding())
+    refit()
     draw()
     drawExtras()
   })
   map.on('error', () => { if (!map.isStyleLoaded()) onFail() })
   for (const event of ['mousedown', 'touchstart', 'wheel'] as const) map.on(event, stopSpin)
-
   return {
+    refit,
     /** Shows the route; a newly added stop is drawn in and flown to. */
     show(next: Move[]) {
       cancelAnimationFrame(frame)
@@ -122,10 +158,15 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
       stops = next
       legs = next.slice(1).map((s, i) => arc([next[i].lon, next[i].lat], [s.lon, s.lat]))
       const last = next.at(-1)
-      if (!last) return draw()
+      if (!last) return draw(), refit()
       if (!added && !fresh) return draw()
       stopSpin()
-      map.flyTo({ center: [last.lon, last.lat], zoom: narrow() ? 1.5 : 2.3, padding: padding(), duration: still() ? 0 : 1200 })
+      // a moment later, so the card for this stop is on screen and can be measured
+      clearTimeout(flight)
+      flight = window.setTimeout(() => {
+        const free = padding()
+        map.flyTo({ center: [last.lon, last.lat], zoom: zoomFor(2.3, free), padding: free, duration: still() ? 0 : 1200 })
+      }, 60)
       if (added) animate(1000, (t) => draw(legs.length, t))
       else draw()
     },
@@ -154,7 +195,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
         const leg = Math.min(legs.length - 1, Math.floor(at))
         if (leg !== shown) {
           shown = leg
-          map.easeTo({ center: [stops[leg + 1].lon, stops[leg + 1].lat], zoom: narrow() ? 1.2 : 1.7, padding: padding(), duration: per })
+          map.easeTo({ center: [stops[leg + 1].lon, stops[leg + 1].lat], zoom: zoomFor(1.7), padding: padding(), duration: per })
         }
         draw(leg + 1, t === 1 ? 1 : at - leg)
       })
@@ -201,6 +242,7 @@ export function createGlobe(container: HTMLElement, onFail: () => void, onPin: (
     remove() {
       stopSpin()
       cancelAnimationFrame(frame)
+      clearTimeout(flight)
       map.remove()
     },
   }

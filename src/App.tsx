@@ -161,6 +161,23 @@ export function App() {
     if (matchMedia('(pointer: fine)').matches) input.current?.focus()
   }, [game?.chain.length, theirs])
 
+  // follow the part of the screen that is really visible: phone keyboards cover the rest
+  const ui = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const view = window.visualViewport
+    if (!view) return
+    const fit = () => {
+      ui.current!.style.setProperty('--seen', `${view.height}px`)
+      ui.current!.style.setProperty('--top', `${view.offsetTop}px`)
+      ui.current!.classList.toggle('typing', view.height < window.innerHeight * 0.75)
+      globe.current?.refit()
+    }
+    fit()
+    view.addEventListener('resize', fit)
+    view.addEventListener('scroll', fit)
+    return () => { view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit) }
+  }, [])
+
   const lose = (why: string) => {
     sounds.refuse()
     setNote(why)
@@ -258,6 +275,7 @@ export function App() {
   return (
     <main>
       <div ref={box} class="globe" />
+      <div ref={ui} class="ui">
       <section class={`panel${game ? '' : ' home'}`} aria-label="Game">
         <header>
           <h1><button type="button" class="title" onClick={home}>Atlas duel</button></h1>
@@ -379,6 +397,7 @@ export function App() {
       {last?.points && !game!.over && <div key={game!.chain.length} class="float" aria-hidden="true">+{last.points.total}{last.points.rare ? ' rare!' : ''}</div>}
 
       {shown && <PlaceCard place={shown} from={pin > 0 ? `${number(Math.round(distance(game!.chain[pin - 1], shown)))} km from ${game!.chain[pin - 1].name}` : ''} onClose={() => setPin(-1)} />}
+      </div>
     </main>
   )
 }

@@ -2,7 +2,11 @@
 :root { color-scheme: light; --paper: #fffaf0; --ink: #2b2620; --soft: #6b6456; --blue: #1f4e8c; --line: #2b262022; }
 body { margin: 0; background: #f6f0e1; color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
 .globe { position: fixed; inset: 0; }
-.panel { position: fixed; z-index: 2; left: 16px; top: 16px; bottom: 16px; width: 340px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 18px 44px #4a3b1f26; overflow-y: auto; }
+/* everything over the globe lives in the visible part of the screen, clear of notches and the keyboard */
+.ui { position: fixed; left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: calc(var(--top, 0px) + env(safe-area-inset-top)); height: calc(var(--seen, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); pointer-events: none; }
+.ui > * { pointer-events: auto; }
+.ui > .float { pointer-events: none; }
+.panel { position: absolute; z-index: 2; left: 16px; top: 16px; bottom: 16px; width: clamp(300px, 26vw, 400px); box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 18px 44px #4a3b1f26; overflow-y: auto; }
 .panel.home { bottom: auto; max-height: calc(100% - 32px); }
 .panel > * { flex: none; }
 h1, h2 { margin: 0; font-family: Georgia, serif; font-weight: 600; }
@@ -58,7 +62,7 @@ input { flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 
 .chain li button { width: 100%; display: flex; justify-content: space-between; gap: 8px; border-radius: 0 8px 8px 0; border-left: 3px solid var(--c); margin-bottom: 3px; text-align: left; }
 .chain b { font-family: Georgia, serif; }
 .chain em { font-style: normal; font-size: 12px; color: var(--c); white-space: nowrap; }
-.card { position: fixed; z-index: 3; right: 16px; top: 16px; width: 300px; max-height: calc(100% - 70px); overflow-y: auto; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 12px 30px #4a3b1f26; animation: arrive 0.45s ease-out; }
+.card { position: absolute; z-index: 3; right: 16px; top: 16px; width: clamp(260px, 23vw, 360px); max-height: calc(100% - 70px); overflow-y: auto; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 12px 30px #4a3b1f26; animation: arrive 0.45s ease-out; }
 .card img { display: block; width: 100%; height: 190px; object-fit: cover; background: #2b262010; }
 .card .words { padding: 12px 16px 14px; }
 .card h3 { margin: 10px 0 0; font: 600 11px system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #b4532a; }
@@ -69,29 +73,79 @@ input { flex: 1; min-width: 0; height: 46px; box-sizing: border-box; padding: 0 
 .card .close { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; padding: 0; background: #fffaf0e6; }
 .card .expand { display: none; }
 @keyframes arrive { from { opacity: 0; transform: translateY(-10px); } }
-.float { position: fixed; z-index: 3; left: calc(50% + 180px); top: 38%; pointer-events: none; font: 700 34px Georgia, serif; color: var(--blue); text-shadow: 0 0 6px var(--paper), 0 0 6px var(--paper); animation: rise 1.6s forwards; }
+.float { position: absolute; z-index: 3; left: calc(50% + 180px); top: 38%; pointer-events: none; font: 700 34px Georgia, serif; color: var(--blue); text-shadow: 0 0 6px var(--paper), 0 0 6px var(--paper); animation: rise 1.6s forwards; }
 @keyframes rise { 0% { opacity: 0; transform: translateY(20px) scale(0.8); } 20% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-70px); } }
 @keyframes beat { 50% { transform: scale(1.06); } }
-@media (max-width: 699px) {
-  .panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 58%; gap: 8px; padding: 12px; }
-  .panel.home { max-height: 66%; height: auto; }
-  .ring { width: 60px; height: 60px; }
-  .ring b { width: 48px; height: 48px; font-size: 28px; }
+/* the sheet layout: phones held upright, narrow windows and upright tablets */
+@media (max-width: 699px) and (min-height: 501px), (max-width: 699px) and (orientation: portrait), (max-width: 1099px) and (orientation: portrait) {
+  .panel { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 56%; gap: 8px; padding: 10px 12px 12px; }
+  .panel.home { bottom: 8px; max-height: 66%; }
+  h1 { font-size: 20px; }
+  .side { padding: 3px 10px; }
+  .side b { font-size: 17px; min-height: 23px; }
+  .ring { width: 52px; height: 52px; }
+  .ring b { width: 42px; height: 42px; font-size: 25px; }
+  input { height: 44px; }
+  .count { min-height: 0; margin: -4px 0; }
+  .count:not(:empty) { font-size: 12px; }
+  .panel .row button { min-height: 40px; padding: 6px 8px; font-size: 13px; }
+  .panel .row button:first-child:nth-last-child(3) { flex: 2; }
   /* a short strip, so the globe stays visible; "More" opens the whole card */
-  .card { left: 8px; right: 8px; top: 8px; width: auto; display: grid; grid-template-columns: auto 1fr; height: 132px; overflow: hidden; }
-  .card img { width: 96px; height: 100%; }
-  .card .words { grid-column: 2; min-width: 0; padding: 8px 40px 8px 12px; overflow: hidden; }
+  .card { left: 8px; right: 8px; top: 8px; width: auto; display: grid; grid-template-columns: auto 1fr; height: 108px; overflow: hidden; }
+  .card img { width: 88px; height: 100%; }
+  .card .words { grid-column: 2; min-width: 0; padding: 7px 40px 7px 12px; overflow: hidden; }
+  .card h2 { font-size: 18px; }
   .card .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card h3, .card .fact, .card .credit { display: none; }
-  .card h3 + p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .card.more h3 + p { display: block; }
-  .card .expand { display: block; position: absolute; right: 8px; bottom: 6px; padding: 3px 12px; background: #efe8d8; font-size: 12px; }
-  .card.more { display: block; height: auto; max-height: calc(100% - 16px); overflow-y: auto; z-index: 4; }
-  .card.more img { width: 100%; height: 170px; }
-  .card.more .words { padding: 10px 14px 40px; }
-  .card.more .meta { white-space: normal; }
-  .card.more h3, .card.more .fact, .card.more .credit { display: block; }
-  .float { left: 40%; top: 18%; }
-  .maplibregl-ctrl-bottom-right { bottom: auto; top: 8px; }
+  .card h3 + p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; padding-right: 0; }
+  .card .expand { display: block; position: absolute; right: 6px; bottom: 6px; padding: 3px 12px; background: #efe8d8; font-size: 12px; }
+  .float { left: 42%; top: 22%; }
+  /* the credits sit just above the sheet, wherever its top is */
+  .maplibregl-ctrl-bottom-right { bottom: var(--sheet, 0px); }
 }
+/* upright tablets: a centred sheet, and room for the whole card above the globe */
+@media (min-width: 700px) and (max-width: 1099px) and (orientation: portrait) {
+  .panel { left: 50%; right: auto; transform: translateX(-50%); width: 560px; bottom: 16px; max-height: 46%; padding: 16px; }
+  .card { left: 50%; right: auto; transform: translateX(-50%); width: 560px; top: 16px; height: auto; max-height: 34%; grid-template-columns: 200px 1fr; overflow-y: auto; animation: none; }
+  .card img { width: 200px; height: 100%; min-height: 200px; }
+  .card .words { padding: 12px 40px 12px 16px; overflow: visible; }
+  .card .meta { white-space: normal; }
+  .card h3, .card .fact, .card .credit { display: block; }
+  .card h3 + p { display: block; font-size: 14px; }
+  .card .expand { display: none; }
+}
+/* phones on their side: everything short, one column each side of the globe */
+@media (orientation: landscape) and (max-height: 500px) {
+  .panel { left: 8px; top: 8px; bottom: 8px; width: min(320px, 44%); gap: 6px; padding: 8px 10px; }
+  .panel.home { bottom: auto; max-height: calc(100% - 16px); }
+  h1 { font-size: 18px; }
+  .lead { font-size: 14px; }
+  .big { padding: 8px; font-size: 15px; }
+  .side { padding: 2px 8px; }
+  .side b { font-size: 16px; min-height: 22px; }
+  .ring { width: 46px; height: 46px; }
+  .ring b { width: 37px; height: 37px; font-size: 22px; }
+  input { height: 38px; }
+  .count { min-height: 0; margin: -3px 0; }
+  .panel .row button { padding: 6px; font-size: 12px; }
+  .card { right: 8px; top: 8px; width: min(240px, 30%); max-height: calc(100% - 44px); }
+  .card img { height: 84px; }
+  .card .words { padding: 8px 12px 10px; }
+  .card h2 { font-size: 17px; }
+  .card h3, .card .fact, .card .credit { display: none; }
+  .card h3 + p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; }
+  .card .expand { display: block; margin: 0 12px 8px auto; padding: 3px 12px; font-size: 12px; }
+}
+/* "More": the whole card, over everything */
+.card.more { display: block; height: auto; max-height: calc(100% - 16px); overflow-y: auto; z-index: 4; }
+.card.more img { width: 100%; height: 170px; }
+.card.more .words { padding: 10px 14px 40px; overflow: visible; }
+.card.more .meta { white-space: normal; }
+.card.more h3, .card.more .fact, .card.more .credit, .card.more h3 + p { display: block; }
+/* big monitors: the same layout, larger */
+@media (min-width: 1800px) and (min-height: 950px) { .panel, .card { zoom: 1.25; } }
+/* the on-screen keyboard is up: keep only what is needed to answer */
+.ui.typing .panel { max-height: calc(100% - 16px); }
+.ui.typing header, .ui.typing .chain, .ui.typing .count { display: none; }
+.ui.typing .card:not(.more) { display: none; }
 @media (prefers-reduced-motion: reduce) { .ring.hurry, .float, .card { animation: none; } .float { display: none; } }
